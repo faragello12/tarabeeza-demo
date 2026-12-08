@@ -120,6 +120,17 @@
   var CASH = { sel: null, method: "كاش", z: false };
   var BAR = { st: qs.get("st") || "bar" };
   var G = { cat: P.cats[0].id, sheet: null, cart: [], draft: null, note: "" };
+  // a screen can open in a given state from its link (used for the presentation's screenshots):
+  // ?cat=pizza, ?sheet=item&item=c3, ?sheet=track (guest) · ?tab=ready (captain) · ?sel=3 (cashier)
+  if (qs.get("cat") && CAT[qs.get("cat")]) G.cat = qs.get("cat");
+  if (qs.get("tab")) CAP.tab = qs.get("tab");
+  if (qs.get("sel")) CASH.sel = +qs.get("sel");
+  if (qs.get("sheet") === "track") G.sheet = "track";
+  if (qs.get("sheet") === "item" && IDX[qs.get("item")]) {
+    var pi = IDX[qs.get("item")], pc = CAT[pi.cat];
+    G.cat = pi.cat; G.sheet = "item";
+    G.draft = { id: pi.id, qty: 1, size: pc.sizes ? "M" : null, sides: pc.sides ? pc.sides.slice(0, 2) : [], opt: null, note: qs.get("note") || "" };
+  }
   window.addEventListener("hashchange", function () { VIEW = (location.hash || "#all").slice(1); render(); });
   var app = document.getElementById("app");
 
