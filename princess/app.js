@@ -14,7 +14,7 @@
   P.cats.forEach(function (c) { CAT[c.id] = c; });
   P.sections.forEach(function (s) { SECTION[s.id] = s; s.tables.forEach(function (t) { SECT[t] = s; }); });
 
-  var KEY = "princess-demo-v1";
+  var KEY = "princess-demo-v2";
   var AR = "٠١٢٣٤٥٦٧٨٩";
   function ar(n) { return String(n).replace(/\d/g, function (d) { return AR[d]; }); }
   function money(n) { return Math.round(n).toLocaleString("en-US"); }
@@ -48,11 +48,11 @@
       return o;
     }
     S.orders.push(
-      mk(1041, 3, [L("c1", 2, "", { sides: ["أرز", "خضار سوتيه"] }), L("d2", 2, "سكر خفيف")], "registered", 14, { kitchen: "doing", bar: "new" }),
-      mk(1042, 10, [L("p1", 1, "", { size: "F" }), L("d5", 2, "من غير تلج")], "ready", 22),
-      mk(1043, 18, [L("b2", 2), L("d1", 2, "سكر مظبوط")], "served", 48),
-      mk(1044, 14, [L("k4", 1), L("i4", 1, "صوص على جنب")], "captain_ok", 3),
-      mk(1045, 11, [L("p4", 1, "", { size: "M" }), L("d3", 2)], "new", 1)
+      mk(1041, 3, [L("c1", 2, "", { sides: ["أرز", "خضار سوتيه"] }), L("i2", 1, "من غير مكسرات")], "registered", 14, { kitchen: "doing", bar: "new" }),
+      mk(1042, 10, [L("p1", 1, "", { size: "F" }), L("i6", 2)], "ready", 22),
+      mk(1043, 18, [L("b2", 2), L("b7", 1)], "served", 48),
+      mk(1044, 14, [L("k4", 1), L("i4", 1, "الصوص على جنب")], "captain_ok", 3),
+      mk(1045, 11, [L("p4", 1, "", { size: "M" }), L("i3", 2)], "new", 1)
     );
     S.orders[4].note = "عيد ميلاد، هاتوا الحلو بعد الأكل";
     S.orders[3].confAt = now - 2 * m;
@@ -78,6 +78,34 @@
     if (bc) bc.postMessage({ evt: evt || null });
     render();
   }
+  // system notifications: through the service worker when there is one (Android Chrome needs it),
+  // else the plain Notification API. iPhones only allow them from a page added to the home screen.
+  var embedded = window.self !== window.top;
+  var SWR = null;
+  if (!embedded && "serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
+    navigator.serviceWorker.register("sw.js").then(function (r) { SWR = r; }).catch(function () {});
+  }
+  function notifState() { return "Notification" in window ? Notification.permission : "unsupported"; }
+  function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream; }
+  function sysNotify(title, body) {
+    if (notifState() !== "granted") return;
+    var opt = { body: body || "", icon: "img/icon-192.png", badge: "img/icon-192.png", vibrate: [120, 60, 120], tag: "princess-" + Date.now(), lang: "ar", dir: "rtl" };
+    var plain = function () { try { new Notification(title, opt); } catch (x) {} };
+    var reg = SWR ? Promise.resolve(SWR) : ("serviceWorker" in navigator ? navigator.serviceWorker.getRegistration() : Promise.resolve(null));
+    reg.then(function (r) { if (r && r.showNotification) r.showNotification(title, opt).catch(plain); else plain(); }).catch(plain);
+  }
+  function askNotif() {
+    beep();   // a tap also unlocks sound on phones
+    var done = function (p) {
+      if (p === "granted") { sysNotify("الإشعارات اشتغلت ✓", "هيوصلك كل طلب جديد في " + SECTION[CAP.area].name); toast("الإشعارات اشتغلت", "جرّب: ابعت طلب من شاشة الزبون", "🔔"); }
+      else if (p === "denied") toast("الإشعارات اتقفلت", "افتحها من إعدادات المتصفح للموقع ده", "🔕");
+      render();
+    };
+    try {
+      var r = Notification.requestPermission(done);   // old Safari uses the callback
+      if (r && r.then) r.then(done);
+    } catch (x) { done(notifState()); }
+  }
   if (bc) bc.onmessage = function (e) { S = load() || S; render(); if (e.data && e.data.evt) maybeNotify(e.data.evt); };
   window.addEventListener("storage", function (e) { if (e.key === KEY) { S = load() || S; render(); } });
 
@@ -89,7 +117,6 @@
   var CASH = { sel: null, method: "كاش", z: false };
   var BAR = { st: qs.get("st") || "bar" };
   var G = { cat: P.cats[0].id, sheet: null, cart: [], draft: null, note: "" };
-  var embedded = window.self !== window.top;
   window.addEventListener("hashchange", function () { VIEW = (location.hash || "#all").slice(1); render(); });
   var app = document.getElementById("app");
 
@@ -126,7 +153,7 @@
     toast(m[0], m[1], m[2]);
     beep();
     if (navigator.vibrate) try { navigator.vibrate([120, 60, 120]); } catch (x) {}
-    if ("Notification" in window && Notification.permission === "granted" && document.hidden) try { new Notification(m[0], { body: m[1] }); } catch (x) {}
+    if (VIEW === "captain" || document.hidden) sysNotify(m[0], m[1]);
     var b = document.querySelector(".bell"); if (b) { b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring"); }
     if (VIEW === "guest" && e.type === "closed") { G.sheet = "thanks"; render(); }
   }
@@ -164,7 +191,8 @@
   function staffTop(role, extra) {
     return '<header class="s-top"><span class="crown">' + crown("#3A3536") + '</span><div><div class="word">PRINCESS</div><div class="role">' + role + '</div></div><span class="sp"></span>' + (extra || "") + '</header>';
   }
-  function fab() { return embedded ? "" : '<a class="demo-fab' + (VIEW === "guest" ? "" : " bottom") + '" href="./#all">كل الشاشات</a>'; }
+  // a way back to the overview, on staff screens only (the guest screen stays exactly like the real one)
+  function fab() { return embedded || VIEW === "guest" ? "" : '<a class="demo-fab bottom" href="./#all">كل الشاشات</a>'; }
 
   // ---------- render ----------
   function render() {
@@ -211,12 +239,15 @@
       '<button class="ghost" data-a="' + (mine.length ? "g-bill" : "sheet") + '" data-v="track">🧾 ' + (tableReq(GT, "bill").length ? "الحساب جاي" : "اطلب الحساب") + '</button></div></div>';
     h += guestSheet();
     app.innerHTML = h + fab();
+    // leave room under the menu for however tall the bottom bar is
+    var gb = app.querySelector(".g-bar"), gp = app.querySelector(".g");
+    if (gb && gp) gp.style.paddingBottom = (gb.offsetHeight + 12) + "px";
   }
   function guestStatusLine(o) {
     return { "new": "طلبك وصل للكابتن " + SECT[o.table].captain, captain_ok: "الكابتن أكّد طلبك", registered: "طلبك بيتحضّر", ready: "طلبك جاهز وجاي لك", rejected: "الكابتن هيعدّي عليك" }[o.status] || "طلبك اتقدّم";
   }
   function guestSheet() {
-    if (!G.sheet) return "";
+    if (!G.sheet) { G.shown = null; return ""; }
     var body = "";
     if (G.sheet === "item") {
       var d = G.draft, it = IDX[d.id], cat = CAT[it.cat];
@@ -257,7 +288,9 @@
       body = '<div style="text-align:center;padding:10px 0 6px"><span class="crown" style="width:72px;height:72px">' + crown() + '</span><h3 style="margin-top:14px">شكرًا لزيارتك</h3><p style="color:var(--muted);margin-top:6px">نتمنى نشوفك تاني في برنسيس</p>' +
         '<div style="font-size:30px;letter-spacing:6px;margin-top:14px;color:var(--gold)">★★★★★</div></div><button class="cta" data-a="close">تمام</button>';
     }
-    return '<div class="veil" data-a="close-veil"><div class="sheet"><div class="grab"></div>' + body + '</div></div>';
+    // slide in only when the sheet first opens, not on every re-render inside it
+    var anim = G.shown !== G.sheet; G.shown = G.sheet;
+    return '<div class="veil' + (anim ? " anim" : "") + '" data-a="close-veil"><div class="sheet"><div class="grab"></div>' + body + '</div></div>';
   }
 
   // ===== captain =====
@@ -272,7 +305,14 @@
     var h = '<div class="staff">' + staffTop("الكابتن " + sec.captain,
       '<select data-a="cap-area">' + P.sections.map(function (s) { return '<option value="' + s.id + '"' + (s.id === CAP.area ? " selected" : "") + '>' + s.name + '</option>'; }).join("") + '</select>' +
       '<span class="bell">🔔' + (bell ? '<b class="num">' + ar(bell) + '</b>' : "") + '</span>');
-    if ("Notification" in window && Notification.permission === "default" && !embedded) h += '<div class="notif-ask cap">🔔 خلّي الإشعارات توصلك حتى لو الشاشة مقفولة<button data-a="notif">فعّلها</button></div>';
+    if (!embedded) {
+      var ns = notifState(), standalone = window.matchMedia && matchMedia("(display-mode: standalone)").matches;
+      if (ns === "granted") h += '<div class="notif-ask cap ok">🔔 الإشعارات شغالة على الجهاز ده<button data-a="notif-test">جرّب</button></div>';
+      else if (ns === "default") h += '<div class="notif-ask cap">🔔 خلّي الطلبات توصلك بإشعار وصوت<button data-a="notif">فعّل الإشعارات</button></div>';
+      else if (ns === "denied") h += '<div class="notif-ask cap off">🔕 الإشعارات مقفولة للموقع ده. افتحها من إعدادات المتصفح، من علامة القفل جنب اللينك، وبعدين اعمل ريفرش.</div>';
+      else if (isIOS() && !standalone) h += '<div class="notif-ask cap off">📲 على الآيفون: دوس Share وبعدين «Add to Home Screen»، وافتح الشاشة من الأيقونة عشان الإشعارات توصل.</div>';
+      else h += '<div class="notif-ask cap off">المتصفح ده مابيدعمش الإشعارات، بس الطلبات هتوصل بصوت وتنبيه على الشاشة.</div>';
+    }
     var tabs = [["new", "جديدة", nw.length + reqs.length], ["ready", "جاهزة", rd.length], ["orders", "كل الطلبات", 0], ["tables", "ترابيزاتي", 0]];
     h += '<div class="tabs cap">' + tabs.map(function (t) { return '<button class="' + (CAP.tab === t[0] ? "on" : "") + '" data-a="cap-tab" data-v="' + t[0] + '">' + t[1] + (t[2] ? '<span class="c num">' + ar(t[2]) + '</span>' : "") + '</button>'; }).join("") + '</div>';
     h += '<div class="cap"><div class="list">';
@@ -310,45 +350,41 @@
   }
 
   // ===== cashier =====
+  // kept simple on purpose: only the orders captains sent, and the checks that are still open
   function renderCashier() {
     document.title = "Princess · الكاشير";
     var queue = S.orders.filter(function (o) { return o.status === "captain_ok"; });
-    var bills = S.reqs.filter(function (r) { return r.type === "bill"; });
-    var openTables = {}; S.orders.forEach(function (o) { if (active(o)) openTables[o.table] = 1; });
-    var sales = S.closed.reduce(function (s, c) { return s + c.total; }, 0);
-    var avg = S.closed.length ? sales / S.closed.length : 0;
-    var h = '<div class="staff" style="height:100vh">' + staffTop("الكاشير · اليوم مفتوح من " + clock(S.dayStart),
-      '<span class="pill">🧾 ' + ar(S.closed.length) + ' شيك اتقفل</span><button class="pill gold" data-a="z-open">قفل اليوم</button>');
-    h += '<div class="kpis"><div class="kpi"><span>مبيعات النهارده</span><b>' + money(sales) + ' <small>ج.م</small></b></div>' +
-      '<div class="kpi"><span>ترابيزات مفتوحة</span><b>' + Object.keys(openTables).length + ' <small>/ ٢٤</small></b></div>' +
-      '<div class="kpi"><span>متوسط الشيك</span><b>' + money(avg) + ' <small>ج.م</small></b></div>' +
-      '<div class="kpi"><span>طلبات مستنية التسجيل</span><b>' + queue.length + '</b></div></div>';
-    h += '<div class="cash"><div class="col"><h2>طلبات من الكباتن <span class="c num">' + ar(queue.length) + '</span></h2><div class="scroll scroll-keep">' +
-      bills.map(function (r) { return '<div class="reqcard" style="cursor:pointer" data-a="sel" data-v="' + r.table + '"><i>🧾</i><div><b>ترابيزة ' + ar(r.table) + ' عايزة الحساب</b><span>' + ago(r.at) + ' · ' + SECT[r.table].name + '</span></div></div>'; }).join("") +
-      queue.map(function (o) {
-        var t = sumLines(o.items);
-        return '<div class="card new"><div class="hd"><span class="tno">ترابيزة ' + ar(o.table) + '</span><span class="meta">#' + ar(o.no) + ' · الكابتن ' + SECT[o.table].captain + '</span></div>' + itemsList(o.items) +
+    var first = {};
+    S.orders.forEach(function (o) { if (active(o) && (!first[o.table] || o.at < first[o.table])) first[o.table] = o.at; });
+    var open = Object.keys(first).map(Number).filter(function (t) {
+      return tableOrders(t).some(function (o) { return ["registered", "ready", "served"].indexOf(o.status) >= 0; });
+    }).sort(function (a, b) { return first[a] - first[b]; });
+    if (CASH.sel && open.indexOf(CASH.sel) < 0) CASH.sel = null;
+    var h = '<div class="staff cashier">' + staffTop("الكاشير", '<button class="pill gold" data-a="z-open">قفل اليوم</button>');
+    h += '<div class="cash">';
+    h += '<section class="col"><h2>طلبات من الكباتن <span class="c num">' + ar(queue.length) + '</span></h2><div class="scroll">' +
+      (queue.map(function (o) {
+        return '<div class="card new"><div class="hd"><span class="tno">ترابيزة ' + ar(o.table) + '</span><span class="meta">#' + ar(o.no) + ' · الكابتن ' + SECT[o.table].captain + ' · ' + ago(o.confAt || o.at) + '</span></div>' + itemsList(o.items) +
           (o.note ? '<div class="onote">📝 ' + esc(o.note) + '</div>' : "") +
-          '<div class="acts"><button class="btn dark" data-a="reg" data-v="' + o.id + '">سجّل وابعت للتحضير · <span class="en">' + money(t) + '</span></button></div></div>';
-      }).join("") + (queue.length || bills.length ? "" : '<p class="empty">مفيش طلبات مستنية</p>') + '</div></div>';
-    h += '<div class="col"><h2>الصالة</h2><div class="scroll floor">' + P.sections.map(function (s) {
-      return '<div class="sect"><div class="sh">' + s.name + '<span>الكابتن ' + s.captain + '</span></div><div class="tg">' + s.tables.map(function (t) {
-        var os = tableOrders(t), reg = [];
-        os.forEach(function (o) { if (["registered", "ready", "served"].indexOf(o.status) >= 0) reg = reg.concat(o.items); });
-        var cls = os.length ? "open" : "";
-        if (tableReq(t, "bill").length) cls = "bill";
-        if (CASH.sel === t) cls += " sel";
-        var amt = !os.length ? "—" : reg.length ? money(totals(sumLines(reg)).total) : '<span style="font-family:var(--ui);color:#8A6412">طلب جديد</span>';
-        return '<div class="tb ' + cls + '" data-a="sel" data-v="' + t + '"><b class="num">' + ar(t) + '</b><small>' + amt + '</small></div>';
-      }).join("") + '</div></div>';
-    }).join("") + '</div></div>';
-    h += '<div class="col">' + checkPanel() + '</div></div></div>';
+          '<div class="acts"><button class="btn dark" data-a="reg" data-v="' + o.id + '">سجّل وابعت للتحضير · <span class="en">' + money(sumLines(o.items)) + '</span></button></div></div>';
+      }).join("") || '<p class="empty">مفيش طلبات جديدة</p>') + '</div></section>';
+    h += '<section class="col"><h2>حسابات مفتوحة <span class="c num">' + ar(open.length) + '</span></h2><div class="scroll">' +
+      (open.map(function (t) {
+        var os = tableOrders(t), reg = [], pend = 0;
+        os.forEach(function (o) { if (["registered", "ready", "served"].indexOf(o.status) >= 0) reg = reg.concat(o.items); else pend++; });
+        var bill = tableReq(t, "bill").length;
+        return '<button class="otab' + (CASH.sel === t ? " sel" : "") + (bill ? " bill" : "") + '" data-a="sel" data-v="' + t + '">' +
+          '<span class="otn num">' + ar(t) + '</span><span class="oti"><b>ترابيزة ' + ar(t) + '</b><span>' + SECT[t].name + ' · من ' + clock(first[t]) + '</span>' +
+          (bill ? '<em class="tag req">عايزين الحساب</em>' : pend ? '<em class="tag new">فيه طلب لسه ماتسجلش</em>' : "") + '</span>' +
+          '<span class="ott en">' + money(totals(sumLines(reg)).total) + '</span></button>';
+      }).join("") || '<p class="empty">مفيش حسابات مفتوحة</p>') + '</div></section>';
+    h += '<section class="col' + (CASH.sel ? "" : " nosel") + '" id="check">' + checkPanel() + '</section></div></div>';
     if (CASH.z) h += zReport();
     app.innerHTML = h + fab();
   }
   function checkPanel() {
     var t = CASH.sel;
-    if (!t) return '<div class="check center" style="justify-content:center"><p class="empty">اختار ترابيزة من الصالة<br>عشان تشوف الشيك وتقفله</p></div>';
+    if (!t) return '<div class="check center" style="justify-content:center"><p class="empty">اختار حساب مفتوح<br>عشان تشوف الشيك وتقفله</p></div>';
     var os = tableOrders(t), lines = [], pend = [];
     os.forEach(function (o) { if (["registered", "ready", "served"].indexOf(o.status) >= 0) lines = lines.concat(o.items); else pend.push(o); });
     var tt = totals(sumLines(lines));
@@ -384,7 +420,7 @@
     var tickets = S.orders.filter(function (o) { return o.stations && o.stations[st] && ["registered", "ready", "served"].indexOf(o.status) >= 0; });
     var lane = function (k) { return tickets.filter(function (o) { return o.stations[st] === k; }); };
     var ready = lane("ready").filter(function (o) { return o.status !== "served"; }).slice(-6);
-    var h = '<div class="staff kds" style="height:100vh">' + staffTop("شاشة " + P.stations[st], '<span class="pill">🖨 برينتر ' + P.stations[st] + ' متوصل</span>');
+    var h = '<div class="staff kds fullh">' + staffTop("شاشة " + P.stations[st], '<span class="pill">🖨 برينتر ' + P.stations[st] + ' متوصل</span>');
     h += '<div class="tabs">' + Object.keys(P.stations).map(function (k) {
       var n = S.orders.filter(function (o) { return o.stations && o.stations[k] === "new" && o.status === "registered"; }).length;
       return '<button class="' + (k === st ? "on" : "") + '" data-a="st" data-v="' + k + '">' + P.stations[k] + (n ? '<span class="c num">' + ar(n) + '</span>' : "") + '</button>';
@@ -416,7 +452,7 @@
       '<div class="all-grid">' +
       panel("الزبون · ترابيزة ١٢", "?t=12#guest", 390, 844, 300) +
       panel("الكابتن كريم · التراس", "?area=B#captain", 390, 844, 300) +
-      panel("البار", "?st=bar#bar", 1180, 820, 0) +
+      '<div class="p-bar">' + panel("البار", "?st=bar#bar", 1180, 820, 0) + '</div>' +
       '<div class="p-cash">' + panel("الكاشير", "#cashier", 1440, 860, 0, true) + '</div>' +
       '</div></div>';
     fitFrames();
@@ -477,7 +513,8 @@
         toast("الحساب جاي لك", "الكابتن " + SECT[GT].captain + " هيجيبلك الشيك", "🧾"); G.sheet = null; render(); return;
       // captain
       case "cap-tab": CAP.tab = v; render(); return;
-      case "notif": try { Notification.requestPermission().then(render); } catch (x) {} return;
+      case "notif": askNotif(); return;
+      case "notif-test": beep(); sysNotify("طلب جديد · ترابيزة ١٢", "ده إشعار تجربة"); toast("طلب جديد · ترابيزة ١٢", "ده إشعار تجربة", "🛎"); return;
       case "cap-ok":
         var o1 = find(v);
         act(function (s) { var o = s.orders.filter(function (x) { return x.id === v; })[0]; o.status = "captain_ok"; o.confAt = Date.now(); }, { type: "confirmed", table: o1.table, no: o1.no, area: o1.area });
@@ -496,7 +533,7 @@
         var o4 = find(v), sts = stationsOf(o4);
         act(function (s) { var o = s.orders.filter(function (x) { return x.id === v; })[0]; o.status = "registered"; o.regAt = Date.now(); o.stations = {}; sts.forEach(function (k) { o.stations[k] = "new"; }); }, { type: "registered", table: o4.table, no: o4.no, area: o4.area, stations: sts });
         toast("اتسجّل واتبعت للتحضير", "ترابيزة " + ar(o4.table) + " · " + sts.map(function (k) { return P.stations[k]; }).join(" و"), "🖨"); return;
-      case "sel": CASH.sel = +v; render(); return;
+      case "sel": CASH.sel = +v; render(); if (window.innerWidth < 1000) { var ck = document.getElementById("check"); if (ck) ck.scrollIntoView({ behavior: "smooth" }); } return;
       case "pay": CASH.method = v; render(); return;
       case "close-check":
         var t = CASH.sel, lines = [];
