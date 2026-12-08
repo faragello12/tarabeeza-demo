@@ -14,17 +14,17 @@
   P.cats.forEach(function (c) { CAT[c.id] = c; });
   P.sections.forEach(function (s) { SECTION[s.id] = s; s.tables.forEach(function (t) { SECT[t] = s; }); });
 
-  var KEY = "princess-demo-v2";
+  var KEY = "princess-demo-v3";
   var AR = "٠١٢٣٤٥٦٧٨٩";
   function ar(n) { return String(n).replace(/\d/g, function (d) { return AR[d]; }); }
   function money(n) { return Math.round(n).toLocaleString("en-US"); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function ago(t) { var m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? "دلوقتي" : "من " + ar(m) + " د"; }
   function clock(t) { var d = new Date(t), h = d.getHours(), m = d.getMinutes(); return ar((h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m) + (h < 12 ? " ص" : " م"); }
-  function crown(fill) {
-    fill = fill || "#fff";
-    return '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 72 H80 L86 34 L66 50 L50 24 L34 50 L14 34 Z" fill="' + fill + '"/><circle cx="14" cy="30" r="5.5" fill="' + fill + '"/><circle cx="50" cy="19" r="5.5" fill="' + fill + '"/><circle cx="86" cy="30" r="5.5" fill="' + fill + '"/></svg>';
+  function crownPaths(fill) {
+    return '<path d="M20 72 H80 L86 34 L66 50 L50 24 L34 50 L14 34 Z" fill="' + fill + '"/><circle cx="14" cy="30" r="5.5" fill="' + fill + '"/><circle cx="50" cy="19" r="5.5" fill="' + fill + '"/><circle cx="86" cy="30" r="5.5" fill="' + fill + '"/>';
   }
+  function crown(fill) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + crownPaths(fill || "#fff") + '</svg>'; }
 
   // ---------- money ----------
   function linePrice(l) { var it = IDX[l.id], p = typeof it.price === "object" ? it.price[l.size || "M"] : it.price; return p * l.qty; }
@@ -58,9 +58,12 @@
     S.orders[3].confAt = now - 2 * m;
     S.reqs.push({ id: "r1", table: 18, type: "bill", at: now - 2 * m });
     var methods = ["كاش", "فيزا", "إنستاباي"], t = now - 8 * 60 * m;
+    var picks = [["b2", 2], ["c1", 1], ["p4", 1, "F"], ["k4", 1], ["i3", 2], ["b1", 1], ["c5", 1], ["k1", 2], ["p1", 1, "M"], ["i4", 1]];
+    S.nextCheck = 2041;
     for (var i = 0; i < 19; i++) {
-      var c = totals(260 + ((i * 137) % 9) * 55);
-      S.closed.push({ table: (i * 7) % 24 + 1, sub: c.sub, service: c.service, vat: c.vat, total: c.total, method: methods[i % 3], at: t });
+      var lines = [0, 1, 2].slice(0, 2 + (i % 2)).map(function (k) { var p = picks[(i * 3 + k) % picks.length]; return L(p[0], p[1], "", { size: p[2] }); });
+      var table = (i * 7) % 24 + 1, c = totals(sumLines(lines));
+      S.closed.push({ no: S.nextCheck++, table: table, captain: SECT[table].captain, lines: lines, sub: c.sub, service: c.service, vat: c.vat, total: c.total, method: methods[i % 3], at: t });
       t += 22 * m;
     }
     return S;
@@ -156,6 +159,7 @@
     if (VIEW === "captain" || document.hidden) sysNotify(m[0], m[1]);
     var b = document.querySelector(".bell"); if (b) { b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring"); }
     if (VIEW === "guest" && e.type === "closed") { G.sheet = "thanks"; render(); }
+    if (VIEW === "bar" && e.type === "registered" && autoPrint("ticket")) { var to = find(e.id); if (to) printDoc(receiptTicket(to, BAR.st), "بون ترابيزة " + to.table); }
   }
   function toast(title, body, icon) {
     var box = document.getElementById("toasts"), el = document.createElement("div");
@@ -174,6 +178,103 @@
         o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + .3);
       });
     } catch (x) {}
+  }
+
+  // ---------- printing ----------
+  // Receipts are laid out for 80 mm thermal printers (72 mm printable). The browser prints them through the
+  // printer installed on the device; with Chrome started in kiosk-printing mode there is no print dialog at all.
+  var BRANCH = "الكوربة · مصر الجديدة";
+  var PRV = null;   // the receipt shown in the preview: { title, html }
+  var RECEIPT_CSS = "@page{size:80mm 200mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}" +
+    "html{background:#fff}body{width:80mm;padding:4mm 4mm 7mm;font-family:Cairo,Tahoma,Arial,sans-serif;color:#000;font-size:12.5px;line-height:1.5;direction:rtl}" +
+    ".c{text-align:center}.logo{width:15mm;height:15mm;display:block;margin:0 auto 1.5mm}" +
+    ".brand{font-family:'Open Sans',Arial,sans-serif;font-weight:800;font-size:19px;letter-spacing:1.5px;direction:ltr}" +
+    ".sub{font-size:11px}.tiny{font-size:10px;margin-top:2mm}" +
+    "hr{border:0;border-top:1px dashed #000;margin:2.5mm 0}.row{display:flex;justify-content:space-between;gap:8px}" +
+    ".big{font-size:17px;font-weight:800}.ttl{font-size:16px;font-weight:800;text-align:center;margin-bottom:1.5mm}" +
+    "table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:1.2px 0}.q{width:8mm;font-weight:700;direction:ltr;text-align:right}" +
+    ".p{text-align:left;white-space:nowrap;direction:ltr}.nt{font-size:10.5px}" +
+    ".tot{font-size:15px;font-weight:800;border-top:1px solid #000;margin-top:1.5mm;padding-top:1.5mm}" +
+    ".paid{border:2px solid #000;font-weight:800;font-size:15px;text-align:center;margin-top:2.5mm;padding:1mm}" +
+    ".st{font-size:24px;font-weight:800;text-align:center;background:#000;color:#fff;padding:1mm 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    ".inv{text-align:center;font-weight:800;border:1.5px solid #000;margin-top:1.5mm}" +
+    ".ti{font-size:17px;font-weight:800;margin:1.8mm 0}.tn{display:inline-block;font-size:13px;font-weight:700;border:1px solid #000;padding:0 3px;margin-top:.8mm}";
+  function rcMoney(n) { return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function rcDate(t) { var d = new Date(t), p = function (x) { return (x < 10 ? "0" : "") + x; }; return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); }
+  function rcHead() {
+    return '<div class="c"><svg class="logo" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#000"/><g transform="translate(50 52) scale(.62) translate(-50 -50)">' + crownPaths("#fff") + '</g></svg>' +
+      '<div class="brand">PRINCESS</div><div class="sub">Cafe &amp; Restaurant · ' + BRANCH + '</div></div>';
+  }
+  // the guest's check: "bill" is printed before paying, "paid" is the final invoice
+  function receiptCheck(r, paid) {
+    var rows = r.lines.map(function (l) {
+      var n = lineNote(l);
+      return '<tr><td class="q">' + l.qty + '×</td><td>' + esc(lineName(l)) + (n ? '<div class="nt">' + esc(n) + '</div>' : "") + '</td><td class="p">' + rcMoney(linePrice(l)) + '</td></tr>';
+    }).join("");
+    return rcHead() + '<hr><div class="ttl">' + (paid ? "فاتورة" : "شيك الحساب") + '</div>' + (paid ? "" : '<div class="c sub">للمراجعة قبل الدفع</div>') +
+      (paid ? '<div class="row"><span>رقم الفاتورة</span><b>#' + r.no + '</b></div>' : "") +
+      '<div class="row"><span>الترابيزة</span><b>' + r.table + ' · ' + SECT[r.table].name + '</b></div>' +
+      '<div class="row"><span>الكابتن</span><span>' + r.captain + '</span></div><div class="row"><span>التاريخ</span><span>' + rcDate(r.at) + '</span></div>' +
+      '<hr><table>' + rows + '</table><hr>' +
+      '<div class="row"><span>الأصناف</span><span class="p">' + rcMoney(r.sub) + '</span></div>' +
+      '<div class="row"><span>خدمة ١٢٪</span><span class="p">' + rcMoney(r.service) + '</span></div>' +
+      '<div class="row"><span>ضريبة القيمة المضافة ١٤٪</span><span class="p">' + rcMoney(r.vat) + '</span></div>' +
+      '<div class="row tot"><span>الإجمالي</span><span class="p">' + rcMoney(r.total) + ' EGP</span></div>' +
+      (paid ? '<div class="row" style="margin-top:1.5mm"><span>طريقة الدفع</span><b>' + r.method + '</b></div><div class="paid">مدفوع</div>' : "") +
+      '<hr><div class="c">شكرًا لزيارتكم، نتمنى نشوفكم تاني</div><div class="c sub" style="direction:ltr">@princesscafeeg</div>' +
+      '<div class="c tiny">رقم التسجيل الضريبي: ..................</div><div class="c tiny">بواسطة ترابيزة</div>';
+  }
+  // the preparation ticket ("بون") that prints at the bar or the kitchen when the cashier registers an order
+  function receiptTicket(o, st, reprint) {
+    var items = o.items.filter(function (l) { return stationOf(l) === st; });
+    return '<div class="st">' + P.stations[st] + '</div>' + (reprint ? '<div class="inv">إعادة طباعة</div>' : "") +
+      '<div class="row big" style="margin-top:2mm"><span>ترابيزة ' + o.table + '</span><span>#' + o.no + '</span></div>' +
+      '<div class="row sub"><span>' + SECT[o.table].name + ' · الكابتن ' + SECT[o.table].captain + '</span><span>' + rcDate(o.regAt || o.at).slice(-5) + '</span></div><hr>' +
+      items.map(function (l) { var n = lineNote(l); return '<div class="ti">' + l.qty + ' × ' + esc(lineName(l)) + (n ? '<br><span class="tn">ملاحظة: ' + esc(n) + '</span>' : "") + '</div>'; }).join("") +
+      (o.note ? '<hr><div class="tn">ملاحظة الطلب: ' + esc(o.note) + '</div>' : "") +
+      '<hr><div class="c sub">' + rcDate(o.regAt || o.at) + ' · ' + items.reduce(function (s, l) { return s + l.qty; }, 0) + ' قطعة</div>';
+  }
+  function receiptZ() {
+    var by = {}, sum = { sub: 0, service: 0, vat: 0, total: 0 };
+    S.closed.forEach(function (c) { by[c.method] = (by[c.method] || 0) + c.total; sum.sub += c.sub; sum.service += c.service; sum.vat += c.vat; sum.total += c.total; });
+    return rcHead() + '<hr><div class="ttl">تقرير قفل اليوم</div><div class="row"><span>من</span><span>' + rcDate(S.dayStart) + '</span></div><div class="row"><span>لحد</span><span>' + rcDate(Date.now()) + '</span></div><hr>' +
+      '<div class="row"><span>عدد الفواتير</span><b>' + S.closed.length + '</b></div>' +
+      '<div class="row"><span>الأصناف</span><span class="p">' + rcMoney(sum.sub) + '</span></div><div class="row"><span>الخدمة ١٢٪</span><span class="p">' + rcMoney(sum.service) + '</span></div>' +
+      '<div class="row"><span>الضريبة ١٤٪</span><span class="p">' + rcMoney(sum.vat) + '</span></div><div class="row tot"><span>الإجمالي</span><span class="p">' + rcMoney(sum.total) + ' EGP</span></div><hr>' +
+      Object.keys(by).map(function (k) { return '<div class="row"><span>' + k + '</span><span class="p">' + rcMoney(by[k]) + '</span></div>'; }).join("") +
+      '<hr><div class="c sub">توقيع الكاشير ..................</div>';
+  }
+  function receiptDoc(html, title) {
+    return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Open+Sans:wght@800&display=swap" rel="stylesheet">' +
+      '<style id="rc">' + RECEIPT_CSS + '</style>' +
+      // the paper is as long as the receipt: measure it once the fonts are in, then set the page height
+      '<script>(function(){function fit(){var h=Math.ceil(document.getElementById("r").getBoundingClientRect().height*25.4/96)+13;var s=document.getElementById("rc");s.textContent=s.textContent.replace(/@page\{size:80mm [0-9]+mm/,"@page{size:80mm "+h+"mm");}' +
+      'addEventListener("load",fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();<\/script>' +
+      '</head><body><main id="r">' + html + '</main></body></html>';
+  }
+  // print without showing anything: a hidden frame holds the receipt and prints once its fonts are in
+  function printDoc(html, title) {
+    var f = document.getElementById("printframe");
+    if (!f) { f = document.createElement("iframe"); f.id = "printframe"; f.setAttribute("aria-hidden", "true"); f.style.cssText = "position:fixed;left:0;bottom:0;width:80mm;height:10px;border:0;opacity:0;pointer-events:none"; document.body.appendChild(f); }
+    f.onload = function () {
+      var w = f.contentWindow, go = function () { try { w.focus(); w.print(); } catch (x) {} };
+      if (w.document.fonts && w.document.fonts.ready) w.document.fonts.ready.then(function () { setTimeout(go, 120); }); else setTimeout(go, 500);
+    };
+    f.srcdoc = receiptDoc(html, title);
+  }
+  function autoPrint(kind) { try { return localStorage.getItem("princess-autoprint-" + kind) === "1"; } catch (x) { return false; } }
+  function setAutoPrint(kind, on) { try { localStorage.setItem("princess-autoprint-" + kind, on ? "1" : "0"); } catch (x) {} }
+  function preview(title, html) { PRV = { title: title, html: html }; render(); }
+  function previewHtml() {
+    if (!PRV) return "";
+    return '<div class="veil prv-veil anim" data-a="prv-close"><div class="prv"><div class="prv-h"><b>' + esc(PRV.title) + '</b><span>ورق ٨٠ مم</span></div>' +
+      '<iframe class="prv-paper" title="' + esc(PRV.title) + '" srcdoc="' + receiptDoc(PRV.html, PRV.title).replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"></iframe>' +
+      '<div class="acts"><button class="btn line" data-a="prv-x">قفل</button><button class="btn dark" data-a="prv-print">🖨 اطبع</button></div></div></div>';
+  }
+  function fitPreview() {
+    var f = app.querySelector(".prv-paper"); if (!f) return;
+    f.onload = function () { try { var d = f.contentDocument; f.style.height = Math.min(d.documentElement.scrollHeight + 4, window.innerHeight * .7) + "px"; } catch (x) {} };
   }
 
   // ---------- shared bits ----------
@@ -199,6 +300,7 @@
     var sx = window.scrollY;
     var sc = app.querySelector(".scroll-keep");
     var keep = sc ? sc.scrollTop : 0;
+    if (VIEW === "printtest") { renderPrintTest(); return; }
     if (VIEW === "guest") renderGuest();
     else if (VIEW === "captain") renderCaptain();
     else if (VIEW === "cashier") renderCashier();
@@ -206,6 +308,17 @@
     else renderAll();
     window.scrollTo(0, sx);
     var sc2 = app.querySelector(".scroll-keep"); if (sc2) sc2.scrollTop = keep;
+  }
+
+  // ===== printer test =====
+  // one receipt per page, from today's data, to try a printer or check the layout
+  function renderPrintTest() {
+    var kind = qs.get("doc") || "paid", c = S.closed[S.closed.length - 1];
+    var tk = S.orders.filter(function (o) { return o.stations && o.stations.kitchen; })[0];
+    var html = kind === "ticket" && tk ? receiptTicket(tk, "kitchen") :
+      kind === "z" ? receiptZ() :
+      receiptCheck(c, kind !== "bill");
+    document.open(); document.write(receiptDoc(html, "Princess · تجربة الطباعة")); document.close();
   }
 
   // ===== guest =====
@@ -377,10 +490,15 @@
           '<span class="otn num">' + ar(t) + '</span><span class="oti"><b>ترابيزة ' + ar(t) + '</b><span>' + SECT[t].name + ' · من ' + clock(first[t]) + '</span>' +
           (bill ? '<em class="tag req">عايزين الحساب</em>' : pend ? '<em class="tag new">فيه طلب لسه ماتسجلش</em>' : "") + '</span>' +
           '<span class="ott en">' + money(totals(sumLines(reg)).total) + '</span></button>';
-      }).join("") || '<p class="empty">مفيش حسابات مفتوحة</p>') + '</div></section>';
+      }).join("") || '<p class="empty">مفيش حسابات مفتوحة</p>') +
+      (S.closed.length ? '<h2 style="margin-top:8px">فواتير النهارده <span class="c num">' + ar(S.closed.length) + '</span></h2>' +
+        S.closed.slice(-5).reverse().map(function (c) {
+          return '<div class="clrow"><span><b>#' + c.no + '</b> · ترابيزة ' + ar(c.table) + ' · ' + clock(c.at) + ' · ' + c.method + '</span><span class="en">' + money(c.total) + '</span><button data-a="inv-print" data-v="' + c.no + '" title="اطبع تاني">🖨</button></div>';
+        }).join("") : "") + '</div></section>';
     h += '<section class="col' + (CASH.sel ? "" : " nosel") + '" id="check">' + checkPanel() + '</section></div></div>';
     if (CASH.z) h += zReport();
-    app.innerHTML = h + fab();
+    app.innerHTML = h + previewHtml() + fab();
+    fitPreview();
   }
   function checkPanel() {
     var t = CASH.sel;
@@ -395,7 +513,9 @@
       h += '<div class="sum"><div><span>الأصناف</span><span class="p">' + money(tt.sub) + '</span></div><div><span>خدمة ١٢٪</span><span class="p">' + money(tt.service) + '</span></div><div><span>ضريبة ١٤٪</span><span class="p">' + money(tt.vat) + '</span></div><div class="tot"><span>الإجمالي</span><span class="p">' + money(tt.total) + ' ج.م</span></div></div>' +
         '<div class="pay">' + ["كاش", "فيزا", "إنستاباي"].map(function (m) { return '<button class="' + (CASH.method === m ? "on" : "") + '" data-a="pay" data-v="' + m + '">' + m + '</button>'; }).join("") + '</div>' +
         (pend.length ? '<div class="warn">فيه طلبات لسه ماتسجلتش. سجّلها الأول، أو ارجع للكابتن.</div>' : "") +
-        '<button class="cta" data-a="close-check" ' + (pend.length ? 'disabled style="opacity:.45"' : "") + '>اقفل الحساب واطبع الشيك</button>';
+        '<div class="acts"><button class="btn line" data-a="bill-print">🖨 اطبع الشيك للزبون</button></div>' +
+        '<button class="cta" data-a="close-check" ' + (pend.length ? 'disabled style="opacity:.45"' : "") + '>اتدفع · اقفل الحساب واطبع الفاتورة</button>' +
+        '<label class="apl"><input type="checkbox" data-a="ap-invoice"' + (autoPrint("invoice") ? " checked" : "") + '> اطبع الفاتورة على طول من غير معاينة</label>';
     }
     return h + '</div>';
   }
@@ -410,7 +530,7 @@
       '<div class="zrow"><span>الضريبة ١٤٪</span><span class="p">' + money(sum.vat) + '</span></div><div class="zrow" style="font-weight:800"><span>الإجمالي</span><span class="p">' + money(sum.total) + ' ج.م</span></div>' +
       Object.keys(by).map(function (k) { return '<div class="zrow"><span>' + k + '</span><span class="p">' + money(by[k]) + '</span></div>'; }).join("") + '</div>' +
       (ot.length ? '<div class="warn">فيه ' + ar(ot.length) + ' ترابيزات لسه مفتوحة: ' + ot.map(ar).join("، ") + '. اقفلهم الأول عشان تقفل اليوم.</div>' : "") +
-      '<div class="acts"><button class="btn line" data-a="z-cancel">رجوع</button><button class="btn dark" data-a="z-do" ' + (ot.length ? 'disabled style="opacity:.45"' : "") + '>اقفل اليوم</button></div></div></div>';
+      '<div class="acts"><button class="btn line" data-a="z-cancel">رجوع</button><button class="btn line" data-a="z-print">🖨 اطبع التقرير</button><button class="btn dark" data-a="z-do" ' + (ot.length ? 'disabled style="opacity:.45"' : "") + '>اقفل اليوم</button></div></div></div>';
   }
 
   // ===== bar / kitchen =====
@@ -420,7 +540,7 @@
     var tickets = S.orders.filter(function (o) { return o.stations && o.stations[st] && ["registered", "ready", "served"].indexOf(o.status) >= 0; });
     var lane = function (k) { return tickets.filter(function (o) { return o.stations[st] === k; }); };
     var ready = lane("ready").filter(function (o) { return o.status !== "served"; }).slice(-6);
-    var h = '<div class="staff kds fullh">' + staffTop("شاشة " + P.stations[st], '<span class="pill">🖨 برينتر ' + P.stations[st] + ' متوصل</span>');
+    var h = '<div class="staff kds fullh">' + staffTop("شاشة " + P.stations[st], '<button class="pill' + (autoPrint("ticket") ? " gold" : "") + '" data-a="ap-ticket">🖨 طباعة تلقائية: ' + (autoPrint("ticket") ? "شغالة" : "مقفولة") + '</button>');
     h += '<div class="tabs">' + Object.keys(P.stations).map(function (k) {
       var n = S.orders.filter(function (o) { return o.stations && o.stations[k] === "new" && o.status === "registered"; }).length;
       return '<button class="' + (k === st ? "on" : "") + '" data-a="st" data-v="' + k + '">' + P.stations[k] + (n ? '<span class="c num">' + ar(n) + '</span>' : "") + '</button>';
@@ -429,7 +549,8 @@
       laneHtml("جديد", "#C8941E", lane("new"), st, "new") +
       laneHtml("بيتحضّر", "#4C8DC0", lane("doing"), st, "doing") +
       laneHtml("جاهز", "#3BA36A", ready, st, "ready") + '</div></div>';
-    app.innerHTML = h + fab();
+    app.innerHTML = h + previewHtml() + fab();
+    fitPreview();
   }
   function laneHtml(title, color, list, st, k) {
     return '<div class="lane"><h2><i style="background:' + color + '"></i>' + title + ' <span class="num" style="opacity:.6">' + ar(list.length) + '</span></h2><div class="scroll">' +
@@ -437,7 +558,7 @@
         var mins = Math.round((Date.now() - (o.regAt || o.at)) / 60000);
         return '<div class="tk ' + (k === "ready" ? "done" : "") + '"><div class="th"><b>ترابيزة ' + ar(o.table) + '</b><span>#' + ar(o.no) + '</span><span class="sp' + (k !== "ready" && mins >= 15 ? " late" : "") + '">' + ago(o.regAt || o.at) + '</span></div>' +
           '<div class="tb2">' + itemsList(o.items, st) + (o.note ? '<div class="onote">📝 ' + esc(o.note) + '</div>' : "") + '</div>' +
-          '<div class="printed">🖨 اتطبع ' + clock(o.regAt || o.at) + ' · الكابتن ' + SECT[o.table].captain + '</div>' +
+          '<div class="printed">🖨 اتطبع ' + clock(o.regAt || o.at) + ' · الكابتن ' + SECT[o.table].captain + '<button class="reprint" data-a="tk-print" data-v="' + o.id + '">اطبع البون</button></div>' +
           (k === "new" ? '<div class="acts"><button class="btn gold" data-a="k-start" data-v="' + o.id + '">ابدأ التحضير</button></div>' : "") +
           (k === "doing" ? '<div class="acts"><button class="btn ok" data-a="k-ready" data-v="' + o.id + '">جاهز ✓ بلّغ الكابتن</button></div>' : "") + '</div>';
       }).join("") || '<p class="empty" style="color:#8E8580">فاضي</p>') + '</div></div>';
@@ -479,9 +600,10 @@
   });
   document.addEventListener("change", function (e) {
     if (e.target.dataset.a === "cap-area") { CAP.area = e.target.value; render(); }
+    if (e.target.dataset.a === "ap-invoice") setAutoPrint("invoice", e.target.checked);
   });
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-a]"); if (!el) return;
+    var el = e.target.closest("[data-a]"); if (!el || el.tagName === "INPUT") return;
     var a = el.dataset.a, v = el.dataset.v;
     if (a === "close-veil") { if (e.target === el) { G.sheet = null; CASH.z = false; render(); } return; }
     switch (a) {
@@ -531,26 +653,48 @@
       // cashier
       case "reg":
         var o4 = find(v), sts = stationsOf(o4);
-        act(function (s) { var o = s.orders.filter(function (x) { return x.id === v; })[0]; o.status = "registered"; o.regAt = Date.now(); o.stations = {}; sts.forEach(function (k) { o.stations[k] = "new"; }); }, { type: "registered", table: o4.table, no: o4.no, area: o4.area, stations: sts });
+        act(function (s) { var o = s.orders.filter(function (x) { return x.id === v; })[0]; o.status = "registered"; o.regAt = Date.now(); o.stations = {}; sts.forEach(function (k) { o.stations[k] = "new"; }); }, { type: "registered", id: o4.id, table: o4.table, no: o4.no, area: o4.area, stations: sts });
         toast("اتسجّل واتبعت للتحضير", "ترابيزة " + ar(o4.table) + " · " + sts.map(function (k) { return P.stations[k]; }).join(" و"), "🖨"); return;
       case "sel": CASH.sel = +v; render(); if (window.innerWidth < 1000) { var ck = document.getElementById("check"); if (ck) ck.scrollIntoView({ behavior: "smooth" }); } return;
       case "pay": CASH.method = v; render(); return;
+      case "bill-print":
+        var bt = CASH.sel, bl = [];
+        tableOrders(bt).forEach(function (o) { if (["registered", "ready", "served"].indexOf(o.status) >= 0) bl = bl.concat(o.items); });
+        var bc2 = totals(sumLines(bl));
+        preview("شيك ترابيزة " + ar(bt), receiptCheck({ no: (S.nextCheck || 2041) + "-" + bt, table: bt, captain: SECT[bt].captain, lines: bl, sub: bc2.sub, service: bc2.service, vat: bc2.vat, total: bc2.total, at: Date.now() }, false));
+        return;
       case "close-check":
         var t = CASH.sel, lines = [];
         tableOrders(t).forEach(function (o) { lines = lines.concat(o.items); });
-        var tt = totals(sumLines(lines)), m = CASH.method;
+        var tt = totals(sumLines(lines)), m = CASH.method, rec;
         act(function (s) {
           s.orders.forEach(function (o) { if (o.table === t && active(o)) o.status = "closed"; });
           s.reqs = s.reqs.filter(function (r) { return r.table !== t; });
-          s.closed.push({ table: t, sub: tt.sub, service: tt.service, vat: tt.vat, total: tt.total, method: m, at: Date.now() });
+          s.nextCheck = s.nextCheck || 2041;
+          rec = { no: s.nextCheck++, table: t, captain: SECT[t].captain, lines: lines, sub: tt.sub, service: tt.service, vat: tt.vat, total: tt.total, method: m, at: Date.now() };
+          s.closed.push(rec);
         }, { type: "closed", table: t, area: SECT[t].id });
-        toast("الحساب اتقفل · ترابيزة " + ar(t), money(tt.total) + " ج.م · " + m, "🧾"); CASH.sel = null; render(); return;
+        toast("الحساب اتقفل · ترابيزة " + ar(t), money(tt.total) + " ج.م · " + m, "🧾"); CASH.sel = null;
+        if (autoPrint("invoice")) { printDoc(receiptCheck(rec, true), "فاتورة #" + rec.no); render(); }
+        else preview("فاتورة #" + rec.no, receiptCheck(rec, true));
+        return;
+      case "inv-print":
+        var cr = S.closed.filter(function (c) { return String(c.no) === v; })[0];
+        if (cr && cr.lines) preview("فاتورة #" + cr.no, receiptCheck(cr, true)); return;
+      case "z-print": preview("تقرير قفل اليوم", receiptZ()); return;
+      case "tk-print":
+        var tko = find(v); if (tko) preview("بون " + P.stations[BAR.st] + " · ترابيزة " + ar(tko.table), receiptTicket(tko, BAR.st, true)); return;
+      case "ap-ticket": setAutoPrint("ticket", !autoPrint("ticket")); toast(autoPrint("ticket") ? "الطباعة التلقائية اشتغلت" : "الطباعة التلقائية اتقفلت", autoPrint("ticket") ? "كل بون جديد هيتطبع أول ما يوصل" : "", "🖨"); render(); return;
+      case "prv-print": var pf = app.querySelector(".prv-paper"); try { pf.contentWindow.focus(); pf.contentWindow.print(); } catch (x) { printDoc(PRV.html, PRV.title); } return;
+      case "prv-x": PRV = null; render(); return;
+      case "prv-close": if (e.target === el) { PRV = null; render(); } return;
       case "z-open": CASH.z = true; render(); return;
       case "z-cancel": CASH.z = false; render(); return;
       case "z-close": if (e.target === el) { CASH.z = false; render(); } return;
       case "z-do":
+        var zh = receiptZ();   // the day's report, taken before the day resets
         act(function (s) { s.closed = []; s.dayStart = Date.now(); s.dayNo++; s.orders = s.orders.filter(active); });
-        CASH.z = false; toast("اليوم اتقفل", "التقرير اتطبع، ويوم جديد بدأ", "✅"); render(); return;
+        CASH.z = false; toast("اليوم اتقفل", "ويوم جديد بدأ", "✅"); preview("تقرير قفل اليوم", zh); return;
       // bar / kitchen
       case "st": BAR.st = v; render(); return;
       case "k-start": act(function (s) { s.orders.filter(function (x) { return x.id === v; })[0].stations[BAR.st] = "doing"; }); return;

@@ -255,6 +255,20 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .zrow .p{font-family:var(--en);direction:ltr;font-weight:600}
 .warn{background:var(--red-soft);color:var(--red);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:600;margin-top:12px}
 .center{align-items:center}
+/* print preview: the receipt on 80 mm paper */
+.prv-veil{align-items:center;padding:16px}
+.prv{background:#E9E6E1;border-radius:22px;padding:16px;width:min(380px,100%);max-height:94vh;display:flex;flex-direction:column;gap:12px;color:var(--ink)}
+.prv-h{display:flex;justify-content:space-between;align-items:center}
+.prv-h span{font-size:12px;color:var(--muted)}
+.prv-paper{width:302px;max-width:100%;height:420px;margin:0 auto;border:0;background:#fff;border-radius:4px;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+.prv .acts{margin:0}
+.apl{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-top:10px;cursor:pointer}
+.apl input{width:16px;height:16px;accent-color:var(--char)}
+.clrow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px}
+.clrow span:first-child{flex:1;min-width:0}
+.clrow .en{font-weight:600}
+.clrow button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:#fff}
+.reprint{margin-inline-start:auto;border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--char);background:#fff}
 
 /* bar / kitchen display */
 .kds{background:#1F1C1D;color:#F3EFEA}
@@ -274,7 +288,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .tk .tb2{padding:10px 12px}
 .tk .tb2 .items{font-size:16px}
 .tk .tb2 .items li .nt{font-size:13.5px;background:var(--gold-soft);border-radius:6px;padding:1px 6px;margin-top:2px;display:inline-block}
-.tk .printed{font-size:12px;color:var(--muted);padding:0 12px 10px;display:flex;gap:6px;align-items:center}
+.tk .printed{font-size:12px;color:var(--muted);padding:0 12px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .tk .acts{padding:0 12px 12px;margin:0}
 .tk.done{opacity:.7}
 
